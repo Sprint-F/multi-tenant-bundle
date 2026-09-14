@@ -136,50 +136,61 @@ class SprintFMultiTenantBundle extends AbstractBundle
             ->setAutoconfigured(true)
             ->setArgument('$tenantFieldName', $config['tenant_field']);
 
+        // Регистрируем все резолверы как сервисы:
+
+        // Резолвер на основе данных из get-параметров запроса
+        $builder->register(QueryTenantResolver::class)
+            ->setAutowired(true)
+            ->setAutoconfigured(true)
+            ->addTag('sprintf.multitenant.resolver', ['key' => 'query'])
+            ->setArgument('$parameterName', $config['query']['parameter']);
+
+        // Резолвер на основе субдомена хоста запроса
+        $builder->register(SubdomainTenantResolver::class)
+            ->setAutowired(true)
+            ->setAutoconfigured(true)
+            ->addTag('sprintf.multitenant.resolver', ['key' => 'subdomain'])
+            ->setArgument('$baseDomain', $config['subdomain']['base_domain'])
+            ->setArgument('$excludedSubdomains', $config['subdomain']['excluded_subdomains']);
+
+        // Резолвер на основе хоста запроса
+        $builder->register(DomainTenantResolver::class)
+            ->setAutowired(true)
+            ->setAutoconfigured(true)
+            ->addTag('sprintf.multitenant.resolver', ['key' => 'domain']);
+
+        // Резолвер на основе хоста запроса из файла конфигурации
+        $builder->register(DomainsMapTenantResolver::class)
+            ->setAutowired(true)
+            ->setAutoconfigured(true)
+            ->addTag('sprintf.multitenant.resolver', ['key' => 'domains_map'])
+            ->setArgument('$domainsMap', $config['domains_map']['map']);
+
+        // Резолвер, представляющий собой цепочку резолверов
+        $builder->register(ChainTenantResolver::class)
+            ->setAutowired(true)
+            ->setAutoconfigured(true)
+            ->setArgument('$order', $config['chain']['order']);
+
         // Регистрируем конкретный резолвер арендаторов, выбирая на основе конфигурации бандла:
         switch ($config['resolver']) {
             case 'query':
-                // Резолвер на основе данных из get-параметров запроса
-                $builder->register(QueryTenantResolver::class)
-                    ->setAutowired(true)
-                    ->setAutoconfigured(true)
-                    ->setArgument('$parameterName', $config['query']['parameter']);
                 $builder->setAlias(TenantResolverInterface::class, QueryTenantResolver::class);
                 break;
 
             case 'subdomain':
-                // Резолвер на основе субдомена хоста запроса
-                $builder->register(SubdomainTenantResolver::class)
-                    ->setAutowired(true)
-                    ->setAutoconfigured(true)
-                    ->setArgument('$baseDomain', $config['subdomain']['base_domain'])
-                    ->setArgument('$excludedSubdomains', $config['subdomain']['excluded_subdomains']);
                 $builder->setAlias(TenantResolverInterface::class, SubdomainTenantResolver::class);
                 break;
 
             case 'domain':
-                // Резолвер на основе хоста запроса
-                $builder->register(DomainTenantResolver::class)
-                    ->setAutowired(true)
-                    ->setAutoconfigured(true);
                 $builder->setAlias(TenantResolverInterface::class, DomainTenantResolver::class);
                 break;
 
             case 'domains_map':
-                // Резолвер на основе хоста запроса из файла конфигурации
-                $builder->register(DomainsMapTenantResolver::class)
-                    ->setAutowired(true)
-                    ->setAutoconfigured(true)
-                    ->setArgument('$domainsMap', $config['domains_map']['map']);
                 $builder->setAlias(TenantResolverInterface::class, DomainsMapTenantResolver::class);
                 break;
 
             case 'chain':
-                // Резолвер, представляющий собой цепочку резолверов
-                $builder->register(ChainTenantResolver::class)
-                    ->setAutowired(true)
-                    ->setAutoconfigured(true)
-                    ->setArgument('$order', $config['chain']['order']);
                 $builder->setAlias(TenantResolverInterface::class, ChainTenantResolver::class);
                 break;
         }

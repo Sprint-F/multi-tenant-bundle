@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\Request;
 class ChainTenantResolver implements TenantResolverInterface
 {
     public function __construct(
-        #[AutowireIterator(TenantResolverInterface::class, indexAttribute: 'key')]
+        #[AutowireIterator('sprintf.multitenant.resolver', indexAttribute: 'key')]
         private iterable $resolvers = [],
         private readonly array $order = [],
     ) {
@@ -20,6 +20,19 @@ class ChainTenantResolver implements TenantResolverInterface
 
     public function resolveTenant(Request $request): ?TenantInterface
     {
+        $resolvers = iterator_to_array($this->resolvers, preserve_keys: true);
+
+        foreach ($this->order as $key) {
+            if (isset($resolvers[$key])) {
+                /** @var TenantResolverInterface $resolver */
+                $resolver = $resolvers[$key];
+                $tenant = $resolver->resolveTenant($request);
+                if (null !== $tenant) {
+                    return $tenant;
+                }
+            }
+        }
+
         return null;
     }
 }
