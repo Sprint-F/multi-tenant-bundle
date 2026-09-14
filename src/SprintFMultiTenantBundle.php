@@ -6,6 +6,7 @@ use SprintF\Bundle\MultiTenant\Doctrine\Filter\TenantFilter;
 use SprintF\Bundle\MultiTenant\EventListener\TenantEventListener;
 use SprintF\Bundle\MultiTenant\Registry\DoctrineRepositoryTenantRegistry;
 use SprintF\Bundle\MultiTenant\Registry\TenantRegistryInterface;
+use SprintF\Bundle\MultiTenant\Resolver\ChainTenantResolver;
 use SprintF\Bundle\MultiTenant\Resolver\DomainsMapTenantResolver;
 use SprintF\Bundle\MultiTenant\Resolver\DomainTenantResolver;
 use SprintF\Bundle\MultiTenant\Resolver\QueryTenantResolver;
@@ -53,7 +54,7 @@ class SprintFMultiTenantBundle extends AbstractBundle
                 ->enumNode('resolver')
                     ->cannotBeEmpty()
                     // Список реализованных резолверов
-                    ->values(['query', 'subdomain', 'domain','domains_map'])
+                    ->values(['query', 'subdomain', 'domain', 'domains_map', 'chain'])
                     ->defaultValue('query')
                     ->info('The name of the tenant resolver')
                 ->end() // resolver
@@ -65,8 +66,8 @@ class SprintFMultiTenantBundle extends AbstractBundle
                         ->scalarNode('parameter')
                             ->defaultValue('tenant')
                             ->info('Query parameter name to use for tenant resolution')
-                        ->end()
-                    ->end()
+                        ->end() // parameter
+                    ->end() // children
                 ->end() // query
 
                 // Конфигурация резолвера на основе субдомена хоста запроса
@@ -96,9 +97,22 @@ class SprintFMultiTenantBundle extends AbstractBundle
                             ->scalarPrototype()->end()
                             ->defaultValue([])
                             ->info('Domains map (full domains to tenant slugs) for use for tenant resolution')
-                        ->end()
-                    ->end()
-                ->end() // domain
+                        ->end() // map
+                    ->end() // children
+                ->end() // domains_map
+
+                // Конфигурация резолвера, представляющего собой цепочку резолверов
+                ->arrayNode('chain')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        // Порядок вызова резолверов в цепочке
+                        ->arrayNode('order')
+                            ->scalarPrototype()->end()
+                            ->defaultValue(['domain', 'subdomain', 'query'])
+                            ->info('Order of resolvers to try')
+                        ->end() // order
+                    ->end() // children
+                ->end() // chain
 
             ->end() // children
         ;
@@ -158,6 +172,15 @@ class SprintFMultiTenantBundle extends AbstractBundle
                     ->setAutoconfigured(true)
                     ->setArgument('$domainsMap', $config['domains_map']['map']);
                 $builder->setAlias(TenantResolverInterface::class, DomainsMapTenantResolver::class);
+                break;
+
+            case 'chain':
+                // Резолвер, представляющий собой цепочку резолверов
+                $builder->register(ChainTenantResolver::class)
+                    ->setAutowired(true)
+                    ->setAutoconfigured(true)
+                    ->setArgument('$order', $config['chain']['order']);
+                $builder->setAlias(TenantResolverInterface::class, ChainTenantResolver::class);
                 break;
         }
     }
