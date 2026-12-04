@@ -4,9 +4,11 @@ namespace SprintF\Bundle\MultiTenant\EventListener;
 
 use Doctrine\ORM\EntityManagerInterface;
 use SprintF\Bundle\MultiTenant\Context\TenantContextInterface;
+use SprintF\Bundle\MultiTenant\Resolver\StrictResolveException;
 use SprintF\Bundle\MultiTenant\Resolver\TenantResolverInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
@@ -36,18 +38,23 @@ class TenantEventListener
         $this->em?->getFilters()->enable('tenant_filter');
         $this->em?->getFilters()->getFilter('tenant_filter')->setParameter('tenant_field', $this->tenantFieldName);
 
+        // По умолчанию...
+        // ...устанавливаем в контексте арендатора в null
+        $this->context->clearTenant();
+        // ...и передаем эту информацию в фильтр через его параметр
+        $this->em?->getFilters()->getFilter('tenant_filter')->setParameter('tenant_id', null);
+
         // Определяем арендатора исходя из данных запроса и используя резолвер.
         $request = $event->getRequest();
-        $tenant = $this->resolver->resolveTenant($request);
-
-        // Если не удалось определить арендатора, то...
-        if (null === $tenant) {
-            // ...устанавливаем в контексте арендатора в null
-            $this->context->clearTenant();
-            // ...и передаем эту информацию в фильтр через его параметр
-            $this->em?->getFilters()->getFilter('tenant_filter')->setParameter('tenant_id', null);
-
-            return;
+        try {
+            $tenant = $this->resolver->resolveTenant($request);
+            // Если не удалось определить арендатора, то выходим, делать тут больше нечего.
+            if (null === $tenant) {
+                return;
+            }
+        } catch (StrictResolveException) {
+            // В строгом режиме работы резолвера может возникнуть исключение, для нас это 404:
+            throw new NotFoundHttpException();
         }
 
         // Сохраняем ссылку на арендатора в контексте

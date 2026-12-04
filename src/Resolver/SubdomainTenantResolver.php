@@ -15,22 +15,29 @@ class SubdomainTenantResolver implements TenantResolverInterface
         private readonly TenantRegistryInterface $registry,
         private readonly string $baseDomain,
         private readonly array $excludedSubdomains,
+        private readonly bool $strict = false,
     ) {
     }
 
     public function resolveTenant(Request $request): ?TenantInterface
     {
         $host = $request->getHost();
-        if (!str_ends_with($host, $this->baseDomain)) {
+        // Если хост не является субдоменом базового домена - арендатора мы здесь не определим.
+        if (!str_ends_with($host, '.'.$this->baseDomain)) {
             return null;
         }
 
         $subdomain = str_replace('.'.$this->baseDomain, '', $host);
-        // Не работаем с хостом без субдомена, с субдоменами из списка исключенных и с многоуровневыми доменами
-        if ($subdomain === $this->baseDomain || in_array($subdomain, $this->excludedSubdomains, true) || str_contains($subdomain, '.')) {
+        // Не работаем с субдоменами из списка исключенных и с многоуровневыми доменами
+        if (in_array($subdomain, $this->excludedSubdomains, true) || str_contains($subdomain, '.')) {
             return null;
         }
 
-        return $this->registry->findOneBySlug($subdomain);
+        $tenant = $this->registry->findOneBySlug($subdomain);
+        if ($this->strict && null === $tenant) {
+            throw new StrictResolveException();
+        }
+
+        return $tenant;
     }
 }

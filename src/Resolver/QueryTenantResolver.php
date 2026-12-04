@@ -15,6 +15,7 @@ class QueryTenantResolver implements TenantResolverInterface
     public function __construct(
         private readonly TenantRegistryInterface $registry,
         private readonly string $parameterName,
+        private readonly bool $strict = false,
     ) {
     }
 
@@ -22,10 +23,15 @@ class QueryTenantResolver implements TenantResolverInterface
     {
         $slug = $request->query->get($this->parameterName);
 
-        if (empty($slug) || !is_string($slug)) {
+        if (!is_string($slug) || '' === $slug) {
             return null;
         }
 
-        return $this->registry->findOneBySlug($slug);
+        $tenant = $this->registry->findOneBySlug($slug);
+        if ($this->strict && null === $tenant) {
+            throw new StrictResolveException();
+        }
+
+        return $tenant;
     }
 }
